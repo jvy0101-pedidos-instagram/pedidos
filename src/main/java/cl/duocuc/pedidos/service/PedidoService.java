@@ -5,6 +5,7 @@ import cl.duocuc.pedidos.client.ClienteClient;
 import cl.duocuc.pedidos.dto.ItemPedidoRequest;
 import cl.duocuc.pedidos.dto.PedidoRequest;
 import cl.duocuc.pedidos.dto.ProductoResponse;
+import cl.duocuc.pedidos.event.PedidoEventPublisher;
 import cl.duocuc.pedidos.exception.RecursoNoEncontradoException;
 import cl.duocuc.pedidos.exception.ReglaNegocioException;
 import cl.duocuc.pedidos.model.DetallePedido;
@@ -23,13 +24,15 @@ public class PedidoService {
     private final PedidoRepository repository;
     private final ClienteClient clienteClient;
     private final CatalogoClient catalogoClient;
+    private final PedidoEventPublisher eventPublisher;
 
     // Inyeccion de dependencias por constructor.
     public PedidoService(PedidoRepository repository, ClienteClient clienteClient,
-                         CatalogoClient catalogoClient) {
+                         CatalogoClient catalogoClient, PedidoEventPublisher eventPublisher) {
         this.repository = repository;
         this.clienteClient = clienteClient;
         this.catalogoClient = catalogoClient;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<Pedido> listar() {
@@ -56,7 +59,11 @@ public class PedidoService {
 
         // 2. Cada producto tiene que existir en Catalogo; el total se calcula aqui.
         armarDetalles(pedido, request.items());
-        return repository.save(pedido);
+        Pedido guardado = repository.save(pedido);
+
+        // 3. Se avisa por la cola SQS, sin esperar respuesta (comunicacion asincrona).
+        eventPublisher.publicarPedidoCreado(guardado);
+        return guardado;
     }
 
     @Transactional

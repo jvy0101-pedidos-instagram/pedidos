@@ -13,6 +13,7 @@ import cl.duocuc.pedidos.client.ClienteClient;
 import cl.duocuc.pedidos.dto.ItemPedidoRequest;
 import cl.duocuc.pedidos.dto.PedidoRequest;
 import cl.duocuc.pedidos.dto.ProductoResponse;
+import cl.duocuc.pedidos.event.PedidoEventPublisher;
 import cl.duocuc.pedidos.exception.ReferenciaInvalidaException;
 import cl.duocuc.pedidos.exception.ReglaNegocioException;
 import cl.duocuc.pedidos.model.Pedido;
@@ -42,6 +43,9 @@ class PedidoServiceTest {
     @Mock
     private CatalogoClient catalogoClient;
 
+    @Mock
+    private PedidoEventPublisher eventPublisher;
+
     @InjectMocks
     private PedidoService service;
 
@@ -58,6 +62,8 @@ class PedidoServiceTest {
         assertThat(creado.getTotal()).isEqualByComparingTo("20000");
         assertThat(creado.getDetalles()).hasSize(1);
         assertThat(creado.getDetalles().get(0).getPrecioUnitario()).isEqualByComparingTo("10000");
+        // El pedido creado se publica en la cola SQS.
+        verify(eventPublisher).publicarPedidoCreado(creado);
     }
 
     @Test
@@ -69,8 +75,9 @@ class PedidoServiceTest {
                 service.crear(new PedidoRequest(999L, List.of(new ItemPedidoRequest(1L, 1)))))
                 .isInstanceOf(ReferenciaInvalidaException.class);
 
-        // Si el cliente no existe, no se guarda nada.
+        // Si el cliente no existe, no se guarda nada ni se publica en la cola.
         verify(repository, never()).save(any());
+        verify(eventPublisher, never()).publicarPedidoCreado(any());
     }
 
     @Test
